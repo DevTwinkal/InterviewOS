@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description"
+    content="InterviewOS — Real-Time Adaptive AI Communication Coach for interviews, speeches, anchoring, presentations, and debates." />
+  <title>InterviewOS — AI Communication Coach</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Chart.js for real-time performance graph -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+
+<body>
+  <div class="app-wrapper">
+
+    <!-- ── Header ────────────────────────────────────────────────── -->
+    <header>
+      <div class="logo">
+        <div class="logo-icon">🧠</div>
+        <div>
+          <span class="logo-text">InterviewOS</span>
+          <span class="logo-sub">AI Communication Intelligence</span>
+        </div>
+      </div>
+      <div class="header-right">
+        <div class="mode-badge" id="modeBadge">💼 Interview</div>
+        <div class="status-badge" id="connectionStatus">
+          <span class="status-dot"></span>
+          <span class="status-label">Disconnected</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- ── Mode Selector ─────────────────────────────────────────── -->
+    <div class="mode-selector" id="modeSelector">
+      <button class="mode-btn active" data-mode="interview">💼 Interview</button>
+      <button class="mode-btn" data-mode="speech">🎤 Public Speech</button>
+      <button class="mode-btn" data-mode="anchoring">🎬 Anchoring</button>
+      <button class="mode-btn" data-mode="presentation">📊 Presentation</button>
+      <button class="mode-btn" data-mode="debate">⚖️ Debate</button>
+    </div>
+
+    <!-- ── Main Grid ──────────────────────────────────────────────── -->
+    <div class="main-grid">
+
+      <!-- Left column: video + session config ─────────────────────── -->
+      <div class="left-col">
+
+        <!-- Video feed -->
+        <div class="video-card">
+          <video id="localVideo" autoplay muted playsinline></video>
+
+          <!-- Overlay decorations -->
+          <div class="video-overlay">
+            <div class="video-scanning-line"></div>
+            <div class="video-corner tl"></div>
+            <div class="video-corner tr"></div>
+            <div class="video-corner bl"></div>
+            <div class="video-corner br"></div>
+            <!-- Live mode indicator on video -->
+            <div class="video-mode-tag" id="videoModeTag">💼 Interview Mode</div>
+          </div>
+
+          <div class="video-placeholder" id="videoPlaceholder">
+            <span class="cam-icon">📷</span>
+            <p>Camera preview will appear here</p>
+          </div>
+        </div>
+
+        <!-- Session config -->
+        <div class="card">
+          <p class="card-title">Session Setup</p>
+          <div class="config-form">
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="userIdInput">Your ID</label>
+                <input class="form-input" id="userIdInput" type="text" placeholder="e.g. alex-2024" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="callIdInput">Session ID</label>
+                <input class="form-input" id="callIdInput" type="text" placeholder="e.g. session-001" />
+              </div>
+            </div>
+          </div>
+          <button class="btn-start" id="btnStart">▶ Start Session</button>
+        </div>
+
+        <!-- Real-time trend graph -->
+        <div class="card trend-card">
+          <p class="card-title">📈 Performance Trend</p>
+          <canvas id="trendChart" height="130"></canvas>
+        </div>
+
+      </div><!-- /left col -->
+
+      <!-- Right column: metrics + feedback ────────────────────────── -->
+      <div class="right-col">
+
+        <!-- Confidence Prediction (big gauge) -->
+        <div class="card confidence-card">
+          <p class="card-title">Confidence Prediction</p>
+          <div class="confidence-gauge-wrap">
+            <svg viewBox="0 0 140 140" width="140" height="140">
+              <circle class="gauge-track" cx="70" cy="70" r="58" />
+              <circle class="gauge-fill" cx="70" cy="70" r="58" id="confidenceArc" />
+            </svg>
+            <div class="gauge-center">
+              <div class="gauge-value" id="confidenceValue">—</div>
+              <div class="gauge-label">%</div>
+            </div>
+          </div>
+          <div class="badge-row">
+            <span class="emotion-badge" id="emotionBadge">😐 Neutral</span>
+            <span class="persona-badge" id="personaBadge">🧠 Analytical</span>
+          </div>
+        </div>
+
+        <!-- Metrics dashboard -->
+        <div class="card">
+          <p class="card-title">Live Metrics</p>
+          <div class="metrics-grid">
+
+            <div class="metric-item">
+              <div class="metric-label">Posture</div>
+              <div class="metric-value score-high" id="mPosture">—</div>
+              <div class="metric-bar-track">
+                <div class="metric-bar-fill" id="bPosture"></div>
+              </div>
+            </div>
+
+            <div class="metric-item">
+              <div class="metric-label">Eye Contact</div>
+              <div class="metric-value" id="mEye">—</div>
+              <div class="metric-bar-track">
+                <div class="metric-bar-fill" id="bEye"></div>
+              </div>
+            </div>
+
+            <div class="metric-item">
+              <div class="metric-label">Stability</div>
+              <div class="metric-value" id="mStability">—</div>
+              <div class="metric-bar-track">
+                <div class="metric-bar-fill" id="bStability"></div>
+              </div>
+            </div>
+
+            <div class="metric-item">
+              <div class="metric-label">Energy</div>
+              <div class="metric-value" id="mEnergy">—</div>
+              <div class="metric-bar-track">
+                <div class="metric-bar-fill" id="bEnergy"></div>
+              </div>
+            </div>
+
+            <div class="metric-item">
+              <div class="metric-label">Vocal Conf.</div>
+              <div class="metric-value" id="mVocal">—</div>
+              <div class="metric-bar-track">
+                <div class="metric-bar-fill" id="bVocal"></div>
+              </div>
+            </div>
+
+            <div class="metric-item">
+              <div class="metric-label">Clarity</div>
+              <div class="metric-value" id="mClarity">—</div>
+              <div class="metric-bar-track">
+                <div class="metric-bar-fill" id="bClarity"></div>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Attention row below grid -->
+          <div class="attention-row">
+            <span class="attention-label-sm">Overall Attention</span>
+            <div class="attention-bar-track">
+              <div class="attention-bar-fill" id="bAttention"></div>
+            </div>
+            <span class="attention-val" id="mAttention">—</span>
+          </div>
+
+        </div>
+
+        <!-- Adaptive Question Panel (Interview mode only) -->
+        <div class="card question-panel" id="questionPanel">
+          <p class="card-title">🎯 Adaptive Question</p>
+          <div class="question-text" id="questionText">
+            Start a session and click "Generate Question" to get your first AI question.
+          </div>
+          <button class="btn-question" id="btnQuestion">✨ Generate Question</button>
+        </div>
+
+        <!-- AI Coaching Feedback -->
+        <div class="card feedback-card">
+          <p class="card-title">🤖 AI Coaching Feedback</p>
+          <div class="feedback-list" id="feedbackList">
+            <div class="feedback-empty">Start a session to receive real-time coaching tips</div>
+          </div>
+        </div>
+
+      </div><!-- /right col -->
+
+    </div><!-- /main-grid -->
+
+  </div><!-- /app-wrapper -->
+
+  <script src="app.js"></script>
+</body>
+
+</html>

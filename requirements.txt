@@ -1,0 +1,29 @@
+# AI Interview Coach — Python Dependencies
+
+# Web framework
+fastapi==0.111.0
+uvicorn[standard]==0.29.0
+
+# Async WebSocket support (used by FastAPI internally)
+websockets==12.0
+
+# Stream Vision Agents SDK
+# Install from Stream's package index — check docs for latest version:
+#   pip install stream-vision-agents
+stream-vision-agents==0.1.0
+
+# Stream Chat (token generation)
+stream-chat==4.16.0
+
+# Computer vision — YOLOv8 pose model (auto-downloads weights on first run)
+ultralytics==8.2.18
+opencv-python-headless==4.9.0.80
+numpy==1.26.4
+
+# AI / LLM
+openai==1.30.0
+
+# Utilities
+python-dotenv==1.0.1
+pydantic==2.7.1
+httpx==0.27.0
