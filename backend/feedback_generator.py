@@ -94,30 +94,39 @@ DEFAULT_PROMPT = MODE_PROMPTS["interview"]
 class AdaptiveQuestionGenerator:
     """
     Generates contextual follow-up interview questions using GPT-4o,
-    based on the candidate's current performance quality.
+    based on the candidate's previous answer score.
     """
 
     _SYSTEM = (
-        "You are a senior technical and behavioural interviewer. "
-        "Generate ONE clear, role-relevant interview question. "
-        "If the candidate's scores are low, ask a simpler warm-up question. "
-        "If scores are high, ask a challenging situational or technical question. "
-        "Return ONLY the question, no preamble."
+        "You are a professional HR interviewer. Generate one concise interview question."
     )
 
     def __init__(self, openai_api_key: str) -> None:
         self._client = AsyncOpenAI(api_key=openai_api_key)
 
-    async def generate(self, metrics: BehaviorMetrics, previous_question: str = "") -> str:
-        """Return a new interview question adapted to current performance."""
-        difficulty = "challenging" if metrics.confidence_prediction >= 65 else "moderate"
-        prev_ctx   = f'The previous question was: "{previous_question}". Ask something different.' if previous_question else ""
+    async def generate_question(self, previous_score: float, topic: str = "general", used_questions: list[str] = None) -> str:
+        """Return a new interview question adapted to current performance. Ensure no repetition."""
+        used_questions = used_questions or []
+        if previous_score == 0.0:
+            difficulty = "beginner-level"
+            ctx = "The interview is just starting."
+        elif previous_score < 5.0:
+            difficulty = "easier conceptual"
+            ctx = "The candidate struggled with the previous question."
+        elif previous_score <= 8.0:
+            difficulty = "moderate"
+            ctx = "The candidate answered the previous question adequately."
+        else:
+            difficulty = "advanced or follow-up"
+            ctx = "The candidate gave a strong answer previously."
 
         user_msg = (
-            f"Candidate confidence prediction: {metrics.confidence_prediction}/100.\n"
-            f"Emotion state: {metrics.emotion_state}.\n"
-            f"Ask a {difficulty} interview question. {prev_ctx}"
+            f"Topic: {topic}\n"
+            f"Context: {ctx}\n"
         )
+        if used_questions:
+            user_msg += f"Previously asked questions (DO NOT REPEAT THESE): {used_questions}\n"
+        user_msg += f"Ask a {difficulty} interview question. Keep the question under 25 words."
 
         try:
             response = await self._client.chat.completions.create(
@@ -133,7 +142,19 @@ class AdaptiveQuestionGenerator:
             return content.strip() if content else "Tell me about a challenge you overcame recently."
         except Exception as exc:
             logger.error("AdaptiveQuestionGenerator error: %s", exc)
-            return "Describe a situation where you demonstrated leadership under pressure."
+            fallbacks = [
+                "Describe a situation where you demonstrated leadership under pressure.",
+                "Tell me about a time you had to overcome a significant challenge.",
+                "What is your greatest professional achievement so far?",
+                "How do you handle disagreements with team members?",
+                "Where do you see your career going in the next five years?",
+                "Can you describe your ideal work environment?"
+            ]
+            for f in fallbacks:
+                if f not in used_questions:
+                    return f
+            return "Do you have any final thoughts to add before we conclude?"
+
 
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -183,13 +183,45 @@
 
         </div>
 
-        <!-- Adaptive Question Panel (Interview mode only) -->
+        <!-- AI Interviewer State Panel (Interview mode only) -->
         <div class="card question-panel" id="questionPanel">
-          <p class="card-title">🎯 Adaptive Question</p>
+          <p class="card-title" id="interviewerStateTitle">🤖 AI Interviewer (Idle)</p>
           <div class="question-text" id="questionText">
-            Start a session and click "Generate Question" to get your first AI question.
+            Start a session to begin the autonomous interview.
           </div>
-          <button class="btn-question" id="btnQuestion">✨ Generate Question</button>
+          <div style="display: flex; gap: 10px; margin-top: 15px;">
+            <button class="btn-question" id="btnEndInterview"
+              style="background: rgba(248, 113, 113, 0.15); border-color: rgba(248, 113, 113, 0.35); color: var(--accent-red); display:none;">⏹
+              End Interview</button>
+          </div>
+        </div>
+
+        <!-- Transcript Review Panel (Hidden by default) -->
+        <div class="card review-panel hidden" id="reviewPanel" style="border-left: 3px solid var(--accent-purple);">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <p class="card-title" style="margin-bottom: 0;">📝 Transcript Review</p>
+            <span id="shortAnswerWarning" class="hidden"
+              style="font-size: 0.75rem; color: #fbbf24; background: rgba(251, 191, 36, 0.15); padding: 3px 8px; border-radius: 4px;">⚠️
+              Answer too short</span>
+          </div>
+          <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;">Review your captured answer
+            before continuing. You may edit the text directly.</p>
+          <textarea id="transcriptEditor"
+            style="width: 100%; height: 100px; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); border-radius: 8px; padding: 10px; color: var(--text-primary); font-family: inherit; font-size: 0.9rem; resize: vertical; margin-bottom: 12px;"></textarea>
+
+          <div style="display: flex; gap: 10px;">
+            <button class="btn-question" id="btnRerecord"
+              style="flex: 1; background: rgba(255, 255, 255, 0.05); color: var(--text-primary); border-color: var(--border-glass);">🎙️
+              Re-record</button>
+            <button class="btn-question" id="btnConfirmNext"
+              style="flex: 2; background: rgba(56, 189, 248, 0.15); color: var(--accent-blue); border-color: rgba(56, 189, 248, 0.35);">✅
+              Next Question</button>
+          </div>
+          <div style="display: flex; gap: 10px; margin-top: 10px;">
+            <button class="btn-question" id="btnEndInterviewReview"
+              style="flex: 1; background: rgba(248, 113, 113, 0.15); border-color: rgba(248, 113, 113, 0.35); color: var(--accent-red);">⏹
+              End Interview</button>
+          </div>
         </div>
 
         <!-- AI Coaching Feedback -->
@@ -206,6 +238,38 @@
 
   </div><!-- /app-wrapper -->
 
+  <!-- Final Report Modal (Hidden by default) -->
+  <div class="modal-overlay" id="reportModal">
+    <div class="modal-card">
+      <h2>📊 Final Interview Report</h2>
+      <div class="report-scores">
+        <div class="score-box">
+          <span class="score-lg" id="repOverall">0</span>
+          <span class="score-lbl">Overall Score</span>
+        </div>
+        <div class="score-box">
+          <span class="score-lg" id="repProb">0%</span>
+          <span class="score-lbl">Selection Prob.</span>
+        </div>
+      </div>
+      <div class="report-lists">
+        <div class="report-col">
+          <h3>Key Strengths</h3>
+          <ul id="repStrengths"></ul>
+        </div>
+        <div class="report-col">
+          <h3>Areas for Improvement</h3>
+          <ul id="repImprovements"></ul>
+        </div>
+      </div>
+      <div class="report-persona">
+        Communication Persona: <span id="repPersona" class="persona-badge"></span>
+      </div>
+      <button class="btn-start" id="btnCloseReport" style="margin-top:24px;">Close Report</button>
+    </div>
+  </div>
+
+  <script src="speech.js"></script>
   <script src="app.js"></script>
 </body>
 

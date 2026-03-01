@@ -47,6 +47,7 @@ from stream_chat import StreamChat  # type: ignore
 from behavior_analyzer import BehaviorMetrics
 from feedback_generator import AdaptiveQuestionGenerator, FeedbackGenerator
 from vision_agent import VisionAgent
+from interview_orchestrator import InterviewOrchestrator
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Logging
@@ -129,13 +130,16 @@ class CoachingSession:
         self.feedback_gen    = FeedbackGenerator(
             openai_api_key=OPENAI_API_KEY, mode=self._mode
         )
-        self.question_gen    = AdaptiveQuestionGenerator(openai_api_key=OPENAI_API_KEY)
         self.agent           = VisionAgent(
             stream_api_key    = STREAM_API_KEY,
             stream_api_secret = STREAM_API_SECRET,
             google_api_key    = GOOGLE_API_KEY,
             on_metrics        = self._metrics_callback,
             mode              = self._mode,
+        )
+        self.orchestrator    = InterviewOrchestrator(
+            openai_api_key=OPENAI_API_KEY,
+            send_msg_callback=self._send
         )
         self._last_question  = ""
 
@@ -159,6 +163,7 @@ class CoachingSession:
 
     async def _metrics_callback(self, metrics: BehaviorMetrics) -> None:
         """Push metrics → client; optionally push feedback."""
+        self.orchestrator.update_metrics(metrics)
         await self._send({"type": "metrics", "data": metrics.to_dict()})
 
         logger.info("Main: Checking for GPT-4o feedback generation...")
@@ -175,8 +180,8 @@ class CoachingSession:
     async def send_question(self, metrics: BehaviorMetrics) -> None:
         """Generate and push an adaptive interview question."""
         try:
-            question = await self.question_gen.generate(
-                metrics, previous_question=self._last_question
+            question = await self.orchestrator.question_gen.generate_question(
+                previous_score=self.orchestrator.last_answer_score, topic="general"
             )
             self._last_question = question
             await self._send({"type": "question", "data": {"text": question}})
@@ -273,10 +278,11 @@ class QuestionRequest(BaseModel):
 async def generate_question(body: QuestionRequest):
     """Generate an adaptive interview question for a running session."""
     session = _sessions.get(body.session_key)
-    metrics = _latest_metrics.get(body.session_key)
-    if not session or not metrics:
+    if not session:
         return {"question": "Tell me about a recent project you're proud of."}
-    question = await session.question_gen.generate(metrics)
+    question = await session.orchestrator.question_gen.generate_question(
+        previous_score=session.orchestrator.last_answer_score
+    )
     return {"question": question}
 
 
@@ -326,6 +332,9 @@ async def coaching_websocket(
 
     try:
         await session.start(call_id=call_id, user_id=user_id)
+        
+        # Start the autonomous interview automatically upon connection
+        await session.orchestrator.start_interview()
 
         while True:
             try:
@@ -359,6 +368,14 @@ async def coaching_websocket(
                             "type": "question",
                             "data": {"text": "Tell me about yourself and your background."},
                         }))
+
+                elif msg_type == "confirm_and_next":
+                    text = msg.get("data", {}).get("text", "")
+                    logger.info("Main: 'confirm_and_next' received. Passing to orchestrator.")
+                    asyncio.create_task(session.orchestrator.confirm_and_next(text))
+
+                elif msg_type == "end_interview":
+                    asyncio.create_task(session.orchestrator.generate_final_report())
 
             except asyncio.TimeoutError:
                 # Server-side keepalive

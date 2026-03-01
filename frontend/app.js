@@ -43,8 +43,26 @@ const elUserIdInput = document.getElementById('userIdInput');
 const elCallIdInput = document.getElementById('callIdInput');
 const elFeedbackList = document.getElementById('feedbackList');
 const elQuestionPanel = document.getElementById('questionPanel');
+const elInterviewerStateTitle = document.getElementById('interviewerStateTitle');
 const elQuestionText = document.getElementById('questionText');
-const elBtnQuestion = document.getElementById('btnQuestion');
+const elBtnEndInterview = document.getElementById('btnEndInterview');
+
+// Review Panel
+const elReviewPanel = document.getElementById('reviewPanel');
+const elTranscriptEditor = document.getElementById('transcriptEditor');
+const elBtnRerecord = document.getElementById('btnRerecord');
+const elBtnConfirmNext = document.getElementById('btnConfirmNext');
+const elShortAnswerWarning = document.getElementById('shortAnswerWarning');
+const elBtnEndInterviewReview = document.getElementById('btnEndInterviewReview');
+
+// Report Modal
+const elReportModal = document.getElementById('reportModal');
+const elBtnCloseReport = document.getElementById('btnCloseReport');
+const elRepOverall = document.getElementById('repOverall');
+const elRepProb = document.getElementById('repProb');
+const elRepStrengths = document.getElementById('repStrengths');
+const elRepImprovements = document.getElementById('repImprovements');
+const elRepPersona = document.getElementById('repPersona');
 
 // Mode selector buttons
 const modeButtons = document.querySelectorAll('.mode-btn');
@@ -245,6 +263,12 @@ async function startSession() {
             sessionActive = true;
             elBtnStart.textContent = '⏹ Stop Session';
             elBtnStart.disabled = false;
+
+            if (currentMode === 'interview') {
+                elBtnEndInterview.style.display = 'block';
+                elBtnEndInterview.disabled = false;
+                updateInterviewerState('🤖 AI Interviewer (Starting...)');
+            }
         });
 
         socket.addEventListener('message', handleServerMessage);
@@ -267,6 +291,7 @@ async function startSession() {
 
 async function stopSession() {
     sessionActive = false;
+    if (window.SpeechService) window.SpeechService.stopListening();
     if (pingInterval) { clearInterval(pingInterval); pingInterval = null; }
     if (socket) { socket.close(); socket = null; }
     if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
@@ -287,7 +312,9 @@ function handleServerMessage(event) {
     switch (msg.type) {
         case 'metrics': handleMetrics(msg.data); break;
         case 'feedback': addFeedbackItem(msg.data.text); break;
-        case 'question': setQuestion(msg.data.text); break;
+        case 'question': handleNewQuestion(msg.data.text); break;
+        case 'evaluation': handleAnswerEvaluation(msg.data); break;
+        case 'final_report': handleFinalReport(msg.data); break;
         case 'mode_changed': console.info('[Mode]', msg.data); break;
         case 'pong':         /* keepalive ack */                break;
         case 'error': console.error('[Server]', msg.data?.message); break;
@@ -386,22 +413,169 @@ function updatePersonaBadge(persona) {
 }
 
 // ─────────────────────────────────────────────────────────────────
-// Interview Question Panel
+// Autonomous Interview Logic & State Machine
 // ─────────────────────────────────────────────────────────────────
-elBtnQuestion.addEventListener('click', requestQuestion);
+let interviewState = 'IDLE'; // IDLE | ASKING_QUESTION | LISTENING | TRANSCRIPT_REVIEW | WAITING_FOR_NEXT | EVALUATING | FINISHED
 
-function requestQuestion() {
-    if (!socket || socket.readyState !== WebSocket.OPEN) return;
-    elBtnQuestion.disabled = true;
-    socket.send(JSON.stringify({ type: 'get_question' }));
-    setTimeout(() => { elBtnQuestion.disabled = false; }, 6000);
+function setInterviewState(newState) {
+    interviewState = newState;
+    console.log('[State]', newState);
+
+    if (newState === 'IDLE') {
+        updateInterviewerState('🤖 AI Interviewer (Idle)');
+    } else if (newState === 'ASKING_QUESTION') {
+        updateInterviewerState('🤖 AI Interviewer (Speaking...)');
+    } else if (newState === 'LISTENING') {
+        updateInterviewerState('', true);
+    } else if (newState === 'TRANSCRIPT_REVIEW') {
+        updateInterviewerState('🤖 AI Interviewer (Waiting for user...)');
+    } else if (newState === 'EVALUATING') {
+        updateInterviewerState('🤖 AI Interviewer (Evaluating...)');
+    } else if (newState === 'FINISHED') {
+        updateInterviewerState('🤖 AI Interviewer (Finished)');
+    }
 }
 
-function setQuestion(text) {
-    elQuestionText.textContent = text || 'Tell me about yourself and your background.';
+[elBtnEndInterview, elBtnEndInterviewReview].forEach(btn => {
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+        if (!socket || socket.readyState !== WebSocket.OPEN) return;
+        btn.disabled = true;
+        setInterviewState('FINISHED');
+        if (window.SpeechService) window.SpeechService.stopListening();
+        elReviewPanel.classList.add('hidden');
+        socket.send(JSON.stringify({ type: 'end_interview' }));
+    });
+});
+
+elBtnCloseReport.addEventListener('click', () => {
+    elReportModal.classList.remove('visible');
+    stopSession();
+});
+
+function updateInterviewerState(stateLabel, isListening = false) {
+    if (!elInterviewerStateTitle) return;
+    if (isListening) {
+        elInterviewerStateTitle.innerHTML = '🤖 AI Interviewer <span style="color:var(--accent-red);">(Listening...)</span>';
+    } else {
+        elInterviewerStateTitle.textContent = stateLabel;
+    }
+}
+
+function handleNewQuestion(text) {
+    if (currentMode !== 'interview') return;
+
+    setInterviewState('ASKING_QUESTION');
+
+    // Hide review panel, show question panel
+    elReviewPanel.classList.add('hidden');
+    elQuestionPanel.classList.remove('hidden');
+
+    elQuestionText.textContent = text;
     elQuestionText.style.animation = 'none';
     void elQuestionText.offsetWidth; // reflow
     elQuestionText.style.animation = 'slideIn 0.35s cubic-bezier(0.4,0,0.2,1)';
+
+    if (window.SpeechService) {
+        window.SpeechService.speak(text, () => {
+            // Brief pause before listening
+            setTimeout(() => {
+                startListeningPhase();
+            }, 800);
+        });
+    }
+}
+
+function startListeningPhase() {
+    if (!sessionActive) return;
+    setInterviewState('LISTENING');
+    window.SpeechService.startListening((transcript) => {
+        showReviewPanel(transcript);
+    });
+}
+
+function showReviewPanel(transcript) {
+    setInterviewState('TRANSCRIPT_REVIEW');
+    elQuestionPanel.classList.add('hidden');
+    elReviewPanel.classList.remove('hidden');
+
+    elTranscriptEditor.value = transcript;
+
+    // Reset buttons
+    elBtnConfirmNext.textContent = '✅ Next Question';
+    elBtnConfirmNext.disabled = false;
+    elBtnRerecord.disabled = false;
+
+    // Check length safely
+    const trimText = (transcript || '').trim();
+    const wordCount = trimText ? trimText.split(/\s+/).length : 0;
+    if (wordCount < 10) {
+        elShortAnswerWarning.classList.remove('hidden');
+    } else {
+        elShortAnswerWarning.classList.add('hidden');
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Manual Confirmation Actions
+// ─────────────────────────────────────────────────────────────────
+
+elBtnRerecord.addEventListener('click', () => {
+    if (interviewState !== 'TRANSCRIPT_REVIEW') return;
+    elReviewPanel.classList.add('hidden');
+    elQuestionPanel.classList.remove('hidden');
+    startListeningPhase();
+});
+
+elBtnConfirmNext.addEventListener('click', () => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    if (interviewState !== 'TRANSCRIPT_REVIEW') return;
+
+    setInterviewState('EVALUATING');
+    const editedTranscript = elTranscriptEditor.value.trim();
+
+    elBtnConfirmNext.textContent = 'Evaluating...';
+    elBtnConfirmNext.disabled = true;
+    elBtnRerecord.disabled = true;
+
+    // Hide review panel while evaluating
+    elReviewPanel.classList.add('hidden');
+    elQuestionPanel.classList.remove('hidden');
+
+    // Send the evaluated confirmation
+    socket.send(JSON.stringify({ type: 'confirm_and_next', data: { text: editedTranscript } }));
+});
+
+function handleAnswerEvaluation(evalData) {
+    if (evalData.summary_feedback) {
+        addFeedbackItem(`Eval (${evalData.score}/10): ${evalData.summary_feedback}`);
+    }
+}
+
+function handleFinalReport(reportData) {
+    if (window.SpeechService) window.SpeechService.stopListening();
+    if (elBtnEndInterview) elBtnEndInterview.style.display = 'none';
+    updateInterviewerState('🤖 AI Interviewer (Finished)');
+
+    // Populate Modal
+    elRepOverall.textContent = reportData.overall_score || 0;
+    elRepProb.textContent = (reportData.selection_probability || 0) + '%';
+    elRepPersona.textContent = reportData.communication_persona || 'Unknown';
+
+    elRepStrengths.innerHTML = '';
+    (reportData.strengths || []).forEach(s => {
+        let li = document.createElement('li'); li.textContent = s;
+        elRepStrengths.appendChild(li);
+    });
+
+    elRepImprovements.innerHTML = '';
+    (reportData.improvements || []).forEach(s => {
+        let li = document.createElement('li'); li.textContent = s;
+        elRepImprovements.appendChild(li);
+    });
+
+    // Show modal
+    elReportModal.classList.add('visible');
 }
 
 // ─────────────────────────────────────────────────────────────────
